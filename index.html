@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Timelapse</title>
+<style>
+  :root {
+    --bg: #0b0d12;
+    --panel: rgba(255, 255, 255, 0.055);
+    --panel-strong: rgba(255, 255, 255, 0.09);
+    --border: rgba(255, 255, 255, 0.09);
+    --text: #e8eaf0;
+    --text-dim: #9aa0ad;
+    --accent: #0a84ff;
+    --rec: #ff453a;
+    --ok: #30d158;
+    --radius: 18px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  [hidden] { display: none !important; }
+
+  html, body { height: 100%; }
+
+  body {
+    background:
+      radial-gradient(1100px 700px at 20% -10%, #182033 0%, transparent 60%),
+      radial-gradient(900px 600px at 110% 110%, #1a1426 0%, transparent 55%),
+      var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "SF Pro Text", "Segoe UI", Roboto, Inter, sans-serif;
+    font-size: 14px;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .app {
+    width: min(920px, 100%);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5);
+    overflow: hidden;
+  }
+
+  /* ── Top bar ─────────────────────────────── */
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .brand { display: flex; align-items: center; gap: 10px; }
+
+  .brand h1 {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+  }
+
+  .dot {
+    width: 9px; height: 9px;
+    border-radius: 50%;
+    background: #5a5f6b;
+    transition: background 0.25s;
+  }
+  .dot.live { background: var(--ok); box-shadow: 0 0 8px rgba(48, 209, 88, 0.6); }
+  .dot.rec  { background: var(--rec); box-shadow: 0 0 8px rgba(255, 69, 58, 0.7); animation: pulse 1.4s ease infinite; }
+
+  @keyframes pulse { 50% { opacity: 0.35; } }
+
+  .sel {
+    appearance: none;
+    background: var(--panel-strong);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 6px 28px 6px 12px;
+    font: inherit;
+    font-size: 12.5px;
+    max-width: 260px;
+    cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%239aa0ad' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+  }
+  .sel:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  /* ── Stage ───────────────────────────────── */
+  .stage {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    background: #05060a;
+    overflow: hidden;
+  }
+
+  video { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  .flash {
+    position: absolute; inset: 0;
+    background: #fff;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .flash.on { animation: flash 0.28s ease-out; }
+  @keyframes flash { 0% { opacity: 0.35; } 100% { opacity: 0; } }
+
+  .badge, .counter {
+    position: absolute;
+    top: 14px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: rgba(10, 12, 18, 0.65);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(10px);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+  }
+  .badge { left: 14px; color: var(--rec); }
+  .badge .pulse {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--rec);
+    animation: pulse 1.4s ease infinite;
+  }
+  .counter {
+    right: 14px;
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.3px;
+  }
+
+  .tick {
+    position: absolute;
+    left: 0; bottom: 0;
+    height: 2px;
+    width: 0%;
+    background: var(--rec);
+    opacity: 0.9;
+    pointer-events: none;
+  }
+
+  .placeholder {
+    position: absolute; inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    background: #05060a;
+    color: var(--text-dim);
+    text-align: center;
+    padding: 24px;
+  }
+  .placeholder svg { opacity: 0.4; }
+  .placeholder p { font-size: 13px; max-width: 360px; line-height: 1.5; }
+
+  /* ── Filmstrip ───────────────────────────── */
+  .film {
+    display: flex;
+    gap: 6px;
+    padding: 10px 14px;
+    border-top: 1px solid var(--border);
+    overflow: hidden;
+    justify-content: flex-end;
+  }
+  .film img {
+    height: 42px;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    animation: slideIn 0.3s ease;
+  }
+  @keyframes slideIn { from { opacity: 0; transform: translateX(8px); } }
+
+  /* ── Controls ────────────────────────────── */
+  .controls {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 18px;
+    padding: 16px 18px;
+    border-top: 1px solid var(--border);
+  }
+
+  .group label {
+    display: block;
+    font-size: 10.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--text-dim);
+    margin-bottom: 8px;
+  }
+
+  .group.right { justify-self: end; text-align: right; }
+  .group.right label { text-align: left; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+
+  .chip {
+    background: var(--panel-strong);
+    border: 1px solid transparent;
+    color: var(--text-dim);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 5px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .chip:hover { color: var(--text); }
+  .chip.active {
+    background: var(--accent);
+    color: #fff;
+    box-shadow: 0 2px 12px rgba(10, 132, 255, 0.35);
+  }
+
+  .hint {
+    margin-top: 8px;
+    font-size: 11.5px;
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* record button */
+  .rec {
+    width: 62px; height: 62px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.25);
+    background: transparent;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: border-color 0.2s, transform 0.1s;
+  }
+  .rec:hover { border-color: rgba(255, 255, 255, 0.45); }
+  .rec:active { transform: scale(0.95); }
+  .rec:disabled { opacity: 0.35; cursor: default; }
+  .rec span {
+    width: 46px; height: 46px;
+    border-radius: 50%;
+    background: var(--rec);
+    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .rec.on span {
+    width: 22px; height: 22px;
+    border-radius: 6px;
+  }
+
+  .seg {
+    display: inline-flex;
+    background: var(--panel-strong);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .seg button {
+    background: transparent;
+    border: 0;
+    color: var(--text-dim);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 4px 12px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .seg button.active { background: rgba(255, 255, 255, 0.14); color: var(--text); }
+
+  .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+
+  .btn {
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 7px 16px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn:disabled { opacity: 0.35; cursor: default; }
+  .btn.primary {
+    background: var(--accent);
+    color: #fff;
+  }
+  .btn.primary:not(:disabled):hover { filter: brightness(1.12); }
+  .btn.ghost {
+    background: transparent;
+    border-color: var(--border);
+    color: var(--text-dim);
+  }
+  .btn.ghost:not(:disabled):hover { color: var(--text); border-color: rgba(255, 255, 255, 0.25); }
+  .btn.ghost.danger { color: var(--rec); border-color: rgba(255, 69, 58, 0.4); }
+
+  /* ── Stats footer ────────────────────────── */
+  .stats {
+    padding: 10px 18px 14px;
+    font-size: 12px;
+    color: var(--text-dim);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ── Export overlay ──────────────────────── */
+  .overlay {
+    position: fixed; inset: 0;
+    background: rgba(5, 6, 10, 0.7);
+    backdrop-filter: blur(8px);
+    display: grid;
+    place-items: center;
+    z-index: 10;
+  }
+  .overlay .card {
+    background: var(--panel-strong);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 28px 36px;
+    width: min(380px, 90vw);
+    text-align: center;
+    backdrop-filter: blur(24px);
+  }
+  .overlay h2 { font-size: 15px; font-weight: 600; margin-bottom: 18px; }
+  .track {
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+  }
+  .fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: var(--accent);
+    transition: width 0.12s linear;
+  }
+  .overlay p { margin-top: 12px; font-size: 12px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+
+  @media (max-width: 720px) {
+    .controls { grid-template-columns: 1fr; justify-items: center; }
+    .group, .group.right { justify-self: center; text-align: center; }
+    .group.right label { text-align: center; }
+  }
+</style>
+</head>
+<body>
+
+<main class="app">
+  <header class="bar">
+    <div class="brand">
+      <span class="dot" id="statusDot"></span>
+      <h1>Timelapse</h1>
+    </div>
+    <select id="cameraSel" class="sel" title="Camera" hidden></select>
+  </header>
+
+  <section class="stage">
+    <video id="video" playsinline muted></video>
+    <div class="flash" id="flash"></div>
+    <div class="badge" id="recBadge" hidden><span class="pulse"></span>REC</div>
+    <div class="counter" id="frameBadge" hidden>0 frames</div>
+    <div class="tick" id="tick"></div>
+    <div class="placeholder" id="placeholder">
+      <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/>
+      </svg>
+      <p id="phMsg">Connecting to camera…</p>
+      <button id="retryBtn" class="btn ghost" hidden>Try again</button>
+    </div>
+  </section>
+
+  <section class="film" id="film" hidden></section>
+
+  <section class="controls">
+    <div class="group">
+      <label>Shot interval</label>
+      <div class="chips" id="chips"></div>
+      <p class="hint" id="hint"></p>
+    </div>
+
+    <div class="group center">
+      <button id="recBtn" class="rec" title="Start / stop capture (Space)" disabled><span></span></button>
+    </div>
+
+    <div class="group right">
+      <label>Playback speed</label>
+      <div class="seg" id="fpsSeg"></div>
+      <div class="actions">
+        <button id="exportBtn" class="btn primary" disabled>Export video</button>
+        <button id="clearBtn" class="btn ghost" disabled>Clear</button>
+      </div>
+    </div>
+  </section>
+
+  <footer class="stats" id="stats">No frames yet — press record to begin</footer>
+</main>
+
+<div class="overlay" id="overlay" hidden>
+  <div class="card">
+    <h2>Rendering video…</h2>
+    <div class="track"><div class="fill" id="progFill"></div></div>
+    <p id="progText"></p>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+const $ = (s) => document.querySelector(s);
+const els = {
+  video: $('#video'), flash: $('#flash'), tick: $('#tick'),
+  placeholder: $('#placeholder'), phMsg: $('#phMsg'), retryBtn: $('#retryBtn'),
+  statusDot: $('#statusDot'), cameraSel: $('#cameraSel'),
+  recBadge: $('#recBadge'), frameBadge: $('#frameBadge'),
+  chips: $('#chips'), hint: $('#hint'), fpsSeg: $('#fpsSeg'),
+  recBtn: $('#recBtn'), exportBtn: $('#exportBtn'), clearBtn: $('#clearBtn'),
+  film: $('#film'), stats: $('#stats'),
+  overlay: $('#overlay'), progFill: $('#progFill'), progText: $('#progText'),
+};
+
+const INTERVALS = [
+  { s: 1, label: '1s' }, { s: 2, label: '2s' }, { s: 5, label: '5s' },
+  { s: 10, label: '10s' }, { s: 30, label: '30s' }, { s: 60, label: '1m' },
+  { s: 300, label: '5m' },
+];
+const FPS_OPTIONS = [24, 30, 60];
+const MAX_THUMBS = 10;
+const JPEG_QUALITY = 0.92;
+
+const settings = Object.assign(
+  { interval: 5, fps: 30 },
+  JSON.parse(localStorage.getItem('timelapse-settings') || '{}')
+);
+
+const state = {
+  stream: null,
+  frames: [],        // JPEG blobs
+  bytes: 0,
+  capturing: false,
+  timer: null,
+  nextShotAt: 0,
+  exporting: false,
+  clearArmed: 0,
+};
+
+const capCanvas = document.createElement('canvas');
+const capCtx = capCanvas.getContext('2d');
+
+/* ── Helpers ──────────────────────────────── */
+
+function saveSettings() {
+  localStorage.setItem('timelapse-settings', JSON.stringify(settings));
+}
+
+function fmtDuration(sec) {
+  if (sec < 60) return sec.toFixed(1).replace(/\.0$/, '') + ' s';
+  const m = Math.floor(sec / 60), s = Math.round(sec % 60);
+  return `${m} min ${String(s).padStart(2, '0')} s`;
+}
+
+function fmtBytes(n) {
+  if (n < 1024 * 1024) return (n / 1024).toFixed(0) + ' KB';
+  return (n / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+
+/* ── Camera ───────────────────────────────── */
+
+async function startCamera(deviceId) {
+  stopStream();
+  els.placeholder.hidden = false;
+  els.phMsg.textContent = 'Connecting to camera…';
+  els.retryBtn.hidden = true;
+
+  const video = {
+    width: { ideal: 1920 },
+    height: { ideal: 1080 },
+  };
+  if (deviceId) video.deviceId = { exact: deviceId };
+
+  try {
+    state.stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+    els.video.srcObject = state.stream;
+    await els.video.play();
+    els.placeholder.hidden = true;
+    els.recBtn.disabled = false;
+    els.statusDot.className = 'dot live';
+    await refreshDevices();
+  } catch (err) {
+    const messages = {
+      NotAllowedError: 'Camera access was denied. Allow camera access for this page in your browser, then try again.',
+      NotFoundError: 'No camera found. Plug in a webcam and try again.',
+      NotReadableError: 'The camera is busy — another app may be using it.',
+    };
+    els.phMsg.textContent = messages[err.name] || `Could not start the camera (${err.name || err.message}).`;
+    els.retryBtn.hidden = false;
+    els.statusDot.className = 'dot';
+    els.recBtn.disabled = true;
+  }
+}
+
+function stopStream() {
+  if (state.stream) {
+    state.stream.getTracks().forEach((t) => t.stop());
+    state.stream = null;
+  }
+}
+
+async function refreshDevices() {
+  const devices = await navigator.mediaDevices.enumerateDevices();
+  const cams = devices.filter((d) => d.kind === 'videoinput');
+  if (cams.length < 2) { els.cameraSel.hidden = true; return; }
+
+  const currentId = state.stream?.getVideoTracks()[0]?.getSettings().deviceId;
+  els.cameraSel.innerHTML = '';
+  cams.forEach((cam, i) => {
+    const opt = document.createElement('option');
+    opt.value = cam.deviceId;
+    opt.textContent = cam.label || `Camera ${i + 1}`;
+    opt.selected = cam.deviceId === currentId;
+    els.cameraSel.appendChild(opt);
+  });
+  els.cameraSel.hidden = false;
+}
+
+els.cameraSel.addEventListener('change', () => {
+  if (state.capturing) stopCapture();
+  startCamera(els.cameraSel.value);
+});
+els.retryBtn.addEventListener('click', () => startCamera());
+
+/* ── Capture ──────────────────────────────── */
+
+function captureFrame() {
+  const w = els.video.videoWidth, h = els.video.videoHeight;
+  if (!w) return;
+  capCanvas.width = w;
+  capCanvas.height = h;
+  capCtx.drawImage(els.video, 0, 0);
+  capCanvas.toBlob((blob) => {
+    if (!blob) return;
+    state.frames.push(blob);
+    state.bytes += blob.size;
+    addThumb(blob);
+    updateStats();
+    els.flash.classList.remove('on');
+    void els.flash.offsetWidth; // restart animation
+    els.flash.classList.add('on');
+  }, 'image/jpeg', JPEG_QUALITY);
+}
+
+function scheduleNext() {
+  const intervalMs = settings.interval * 1000;
+  state.nextShotAt += intervalMs;
+  const delay = Math.max(0, state.nextShotAt - performance.now());
+  state.timer = setTimeout(() => {
+    if (!state.capturing) return;
+    captureFrame();
+    scheduleNext();
+  }, delay);
+}
+
+function startCapture() {
+  if (!state.stream || state.capturing) return;
+  state.capturing = true;
+  state.nextShotAt = performance.now();
+  captureFrame();
+  scheduleNext();
+  els.recBtn.classList.add('on');
+  els.recBtn.title = 'Stop capture (Space)';
+  els.recBadge.hidden = false;
+  els.frameBadge.hidden = false;
+  els.statusDot.className = 'dot rec';
+  requestAnimationFrame(tickLoop);
+}
+
+function stopCapture() {
+  state.capturing = false;
+  clearTimeout(state.timer);
+  els.recBtn.classList.remove('on');
+  els.recBtn.title = 'Start capture (Space)';
+  els.recBadge.hidden = true;
+  els.statusDot.className = state.stream ? 'dot live' : 'dot';
+  els.tick.style.width = '0%';
+}
+
+function tickLoop() {
+  if (!state.capturing) return;
+  const intervalMs = settings.interval * 1000;
+  const progress = 1 - (state.nextShotAt - performance.now()) / intervalMs;
+  els.tick.style.width = (Math.min(1, Math.max(0, progress)) * 100).toFixed(2) + '%';
+  requestAnimationFrame(tickLoop);
+}
+
+els.recBtn.addEventListener('click', () => {
+  state.capturing ? stopCapture() : startCapture();
+});
+
+/* ── Filmstrip & stats ────────────────────── */
+
+function addThumb(blob) {
+  els.film.hidden = false;
+  const img = document.createElement('img');
+  img.src = URL.createObjectURL(blob);
+  img.alt = '';
+  els.film.appendChild(img);
+  while (els.film.children.length > MAX_THUMBS) {
+    const old = els.film.firstChild;
+    URL.revokeObjectURL(old.src);
+    old.remove();
+  }
+}
+
+function updateStats() {
+  const n = state.frames.length;
+  els.frameBadge.textContent = `${n} frame${n === 1 ? '' : 's'}`;
+  els.exportBtn.disabled = n === 0 || state.exporting;
+  els.clearBtn.disabled = n === 0;
+  els.stats.textContent = n === 0
+    ? 'No frames yet — press record to begin'
+    : `${n} frames · ${fmtDuration(n / settings.fps)} of video @ ${settings.fps} fps · ${fmtBytes(state.bytes)}`;
+}
+
+function updateHint() {
+  const perHour = 3600 / settings.interval / settings.fps;
+  els.hint.textContent = `1 hour of capture ≈ ${fmtDuration(perHour)} of video`;
+}
+
+/* ── Interval & fps controls ──────────────── */
+
+INTERVALS.forEach(({ s, label }) => {
+  const btn = document.createElement('button');
+  btn.className = 'chip' + (s === settings.interval ? ' active' : '');
+  btn.textContent = label;
+  btn.addEventListener('click', () => {
+    settings.interval = s;
+    saveSettings();
+    els.chips.querySelectorAll('.chip').forEach((c) => c.classList.toggle('active', c === btn));
+    updateHint();
+    if (state.capturing) {           // re-anchor the schedule to the new interval
+      clearTimeout(state.timer);
+      state.nextShotAt = performance.now();
+      scheduleNext();
+    }
+  });
+  els.chips.appendChild(btn);
+});
+
+FPS_OPTIONS.forEach((fps) => {
+  const btn = document.createElement('button');
+  btn.className = fps === settings.fps ? 'active' : '';
+  btn.textContent = `${fps} fps`;
+  btn.addEventListener('click', () => {
+    settings.fps = fps;
+    saveSettings();
+    els.fpsSeg.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn));
+    updateHint();
+    updateStats();
+  });
+  els.fpsSeg.appendChild(btn);
+});
+
+/* ── Export ───────────────────────────────── */
+
+async function exportVideo() {
+  if (!state.frames.length || state.exporting) return;
+  state.exporting = true;
+  els.exportBtn.disabled = true;
+  els.overlay.hidden = false;
+
+  const frames = state.frames.slice();
+  const fps = settings.fps;
+
+  try {
+    const first = await createImageBitmap(frames[0]);
+    const canvas = document.createElement('canvas');
+    canvas.width = first.width;
+    canvas.height = first.height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(first, 0, 0);
+    first.close();
+
+    const stream = canvas.captureStream(fps);
+    const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
+      .find((m) => MediaRecorder.isTypeSupported(m)) || '';
+    const rec = new MediaRecorder(stream, {
+      ...(mime && { mimeType: mime }),
+      videoBitsPerSecond: 12_000_000,
+    });
+    const chunks = [];
+    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    const stopped = new Promise((r) => { rec.onstop = r; });
+    rec.start(250);
+
+    const frameMs = 1000 / fps;
+    for (let i = 0; i < frames.length; i++) {
+      const bmp = await createImageBitmap(frames[i]);
+      ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      bmp.close();
+      els.progFill.style.width = ((i + 1) / frames.length * 100).toFixed(1) + '%';
+      els.progText.textContent = `Frame ${i + 1} of ${frames.length}`;
+      await sleep(frameMs);
+    }
+    await sleep(350); // let the recorder flush the final frames
+    rec.stop();
+    await stopped;
+
+    const blob = new Blob(chunks, { type: mime || 'video/webm' });
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `timelapse-${stamp}.webm`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  } catch (err) {
+    alert('Export failed: ' + (err.message || err));
+  } finally {
+    state.exporting = false;
+    els.overlay.hidden = true;
+    els.progFill.style.width = '0%';
+    updateStats();
+  }
+}
+
+els.exportBtn.addEventListener('click', exportVideo);
+
+/* ── Clear (two-step confirm) ─────────────── */
+
+els.clearBtn.addEventListener('click', () => {
+  if (Date.now() - state.clearArmed > 2500) {
+    state.clearArmed = Date.now();
+    els.clearBtn.textContent = 'Sure?';
+    els.clearBtn.classList.add('danger');
+    setTimeout(() => {
+      els.clearBtn.textContent = 'Clear';
+      els.clearBtn.classList.remove('danger');
+    }, 2500);
+    return;
+  }
+  state.frames = [];
+  state.bytes = 0;
+  state.clearArmed = 0;
+  els.clearBtn.textContent = 'Clear';
+  els.clearBtn.classList.remove('danger');
+  els.film.querySelectorAll('img').forEach((img) => URL.revokeObjectURL(img.src));
+  els.film.innerHTML = '';
+  els.film.hidden = true;
+  els.frameBadge.hidden = true;
+  updateStats();
+});
+
+/* ── Keyboard & lifecycle ─────────────────── */
+
+document.addEventListener('keydown', (e) => {
+  if (e.target.matches('select, input, button')) return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (!els.recBtn.disabled) state.capturing ? stopCapture() : startCapture();
+  } else if (e.key.toLowerCase() === 'e') {
+    exportVideo();
+  }
+});
+
+window.addEventListener('beforeunload', (e) => {
+  if (state.frames.length && !state.exporting) e.preventDefault();
+});
+
+navigator.mediaDevices?.addEventListener?.('devicechange', refreshDevices);
+
+/* ── Boot ─────────────────────────────────── */
+
+updateHint();
+updateStats();
+
+if (!navigator.mediaDevices?.getUserMedia) {
+  els.phMsg.textContent = 'This browser does not support camera capture. Open the app over http://localhost or in a Chromium/Firefox-based browser.';
+} else {
+  startCamera();
+}
+</script>
+</body>
+</html>
