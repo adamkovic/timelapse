@@ -1,6 +1,7 @@
 # Timelapse
 
-<blockquote class="imgur-embed-pub" lang="en" data-id="a/9qEDGCf" data-context="false" ><a href="//imgur.com/a/9qEDGCf"></a></blockquote><script async src="//s.imgur.com/min/embed.js" charset="utf-8"></script>
+<img width="1003" height="807" alt="timelapse" src="https://github.com/user-attachments/assets/ddb38a72-da21-43d3-a6ca-2cc3b1f1c8e9" />
+
 
 A minimal, elegant webcam timelapse recorder. One HTML file, zero dependencies —
 it uses the camera and video APIs already built into your browser, wrapped in a
